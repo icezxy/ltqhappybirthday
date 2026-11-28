@@ -42,6 +42,7 @@
       <span class="theme-icons"><span class="t-icon">☾</span><span class="t-icon">☀</span></span>
       <span class="theme-label" id="themeLabel">森系暮光</span>
     </button>
+    <a class="top-link" href="#cabin">生日小屋</a>
     <a class="top-link" href="#wishes">留下祝福</a>
   </div>
 </header>
@@ -161,6 +162,127 @@
     </div>
   </section>
 
+  <!-- ======================= 生日小屋 ======================= -->
+  <section class="section cabin-section" id="cabin">
+    <div class="section-head">
+      <p class="eyebrow">BIRTHDAY CABIN</p>
+      <h2>一间天才大美女的小屋</h2>
+      <p class="section-sub">灯是暖的，咖啡是热的，猫在桌角打盹。<br>桌上的礼盒系着丝带，慢慢拆就好。</p>
+    </div>
+
+    <div class="cabin" id="cabinScene" data-window="night" data-lamp="on">
+      <!-- 墙 -->
+      <div class="cabin-wall" aria-hidden="true">
+        <div class="cabin-garland"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <!-- 窗 -->
+      <button class="cabin-window" id="cabinWindow" type="button" aria-label="切换窗外景色（当前：静谧星空）">
+        <span class="win-sky">
+          <span class="win-moon"></span>
+          <span class="win-sun"></span>
+          <span class="win-cloud wc1"></span>
+          <span class="win-cloud wc2"></span>
+          <span class="win-stars">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </span>
+          <span class="win-hill wh1"></span>
+          <span class="win-hill wh2"></span>
+        </span>
+        <span class="win-sill" aria-hidden="true"></span>
+      </button>
+
+      <!-- 桌面 -->
+      <div class="cabin-desk" aria-hidden="true"></div>
+
+      <!-- 台灯 -->
+      <button class="cabin-lamp" id="cabinLamp" type="button" aria-label="开关台灯" aria-pressed="true">
+        <span class="lamp-glow" aria-hidden="true"></span>
+        <span class="lamp-shade" aria-hidden="true"></span>
+        <span class="lamp-arm" aria-hidden="true"></span>
+        <span class="lamp-base" aria-hidden="true"></span>
+      </button>
+
+      <!-- 桌上的小贺卡 -->
+      <button class="cabin-card" id="cabinCard" type="button" aria-label="打开桌上的小贺卡">
+        <span class="card-lines" aria-hidden="true"></span>
+        <span class="card-heart" aria-hidden="true">♡</span>
+      </button>
+
+      <!-- 礼盒 → 小蛋糕 -->
+      <div class="cabin-gift" id="cabinGift">
+        <div class="gift-cake" id="giftCake" aria-hidden="true">
+          <button class="mini-cake" id="miniCake" type="button" aria-label="吹灭小蛋糕上的蜡烛">
+            <span class="mini-candle"><span class="mini-flame"></span><span class="mini-glow"></span></span>
+            <span class="mini-tier mt1"></span>
+            <span class="mini-tier mt2"></span>
+            <span class="mini-plate"></span>
+          </button>
+          <span class="mini-smoke" aria-hidden="true"></span>
+        </div>
+
+        <button class="gift-box" id="giftBox" type="button" aria-label="拆开桌上的礼盒">
+          <span class="gift-body" aria-hidden="true"></span>
+          <span class="gift-ribbon-v" aria-hidden="true"></span>
+          <span class="gift-ribbon-h" aria-hidden="true"></span>
+          <span class="gift-lid" aria-hidden="true"></span>
+          <span class="gift-bow" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <!-- 热咖啡 -->
+      <button class="cabin-coffee" id="cabinCoffee" type="button" aria-label="端起热咖啡">
+        <span class="coffee-steam" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="coffee-cup" aria-hidden="true">
+          <span class="coffee-handle"></span>
+          <span class="coffee-liquid"></span>
+        </span>
+        <span class="coffee-saucer" aria-hidden="true"></span>
+      </button>
+
+      <!-- 打盹的小猫 -->
+      <button class="cabin-cat" id="cabinCat" type="button" aria-label="摸摸桌角打盹的小猫">
+        <span class="cat-tail" aria-hidden="true"></span>
+        <span class="cat-body" aria-hidden="true"></span>
+        <span class="cat-head" aria-hidden="true">
+          <span class="cat-ear l"></span>
+          <span class="cat-ear r"></span>
+          <span class="cat-eye l"></span>
+          <span class="cat-eye r"></span>
+          <span class="cat-nose"></span>
+          <span class="cat-whisk l1"></span>
+          <span class="cat-whisk l2"></span>
+          <span class="cat-whisk r1"></span>
+          <span class="cat-whisk r2"></span>
+        </span>
+        <span class="cat-paw" aria-hidden="true"></span>
+        <span class="cat-zzz" aria-hidden="true">z</span>
+      </button>
+
+      <div class="cabin-bubble" id="cabinBubble" aria-live="polite"></div>
+      <div class="cabin-hearts" id="cabinHearts" aria-hidden="true"></div>
+    </div>
+
+    <div class="cabin-controls">
+      <button class="btn btn-ghost" id="cabinWindowBtn" type="button">🌙 静谧星空</button>
+      <button class="btn btn-ghost" id="cabinLampBtn" type="button">💡 关掉台灯</button>
+      <button class="btn btn-ghost" id="cabinResetBtn" type="button" hidden>🎁 重新盖好礼盒</button>
+    </div>
+
+    <p class="cabin-status" id="cabinStatus">礼盒还系着丝带，等你来拆。</p>
+
+    <form class="cabin-wish" id="cabinWishForm" autocomplete="off">
+      <input
+        class="input input-grow"
+        id="cabinWishInput"
+        maxlength="40"
+        placeholder="留一句 22 岁的心愿，我替你记着…"
+        aria-label="写下你的 22 岁心愿"
+      />
+      <button class="btn btn-primary" type="submit">记下心愿</button>
+    </form>
+  </section>
+
   <!-- ======================= 祝福弹幕墙 ======================= -->
   <section class="section wishes-section" id="wishes">
     <div class="section-head">
@@ -202,7 +324,7 @@
 
 <footer class="footer">
   <div class="footer-mark">✿</div>
-  <p>Made with greens &amp; light · 只为刘天勤的 22 岁</p>
+  <p>天才大美女 · 刘天勤的 22 岁</p>
 </footer>
 
 <!-- ======================= 弹幕层 ======================= -->
@@ -296,6 +418,22 @@
     <p class="slip-text" id="slipText"></p>
     <div class="slip-seal" aria-hidden="true">22</div>
     <button class="btn btn-ghost" id="slipRedraw" type="button">再抽一张</button>
+  </div>
+</div>
+
+<!-- ======================= 小屋贺卡弹窗 ======================= -->
+<div class="modal card-modal" id="cardModal" aria-hidden="true">
+  <div class="modal-backdrop" data-close="card"></div>
+  <div class="cabin-card-panel" role="dialog" aria-modal="true" aria-labelledby="cardTitle">
+    <button class="modal-close" type="button" data-close="card" aria-label="关闭贺卡">✕</button>
+    <p class="eyebrow">A SMALL CARD</p>
+    <h3 id="cardTitle">写给刘天勤的小贺卡</h3>
+    <textarea class="card-text" id="cardText" rows="7" maxlength="320" spellcheck="false"></textarea>
+    <div class="card-foot">
+      <button class="link-btn" id="cardRestore" type="button">恢复原来的话</button>
+      <button class="btn btn-primary" id="cardSave" type="button">收好这张卡</button>
+    </div>
+    <p class="card-tip">会喜欢这样的小屋吗</p>
   </div>
 </div>
 

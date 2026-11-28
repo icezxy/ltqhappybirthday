@@ -221,7 +221,62 @@ const CONFIG = {
     "天才大美女生日快乐",
     "要一直做喜欢的事",
     "生日快乐，岁岁平安"
-  ]
+  ],
+
+  /* ---------- 生日小屋（想改小屋里的文案，改这里就够了） ---------- */
+  cabin: {
+    receiver: "刘天勤",
+    // 初始状态栏
+    status: "点一点中间的礼盒，看看里面藏着什么。",
+
+    // 牛皮纸小贺卡（点开可改，只保存在当前这台设备上）
+    card: "天才大美女：\n22 岁的小屋已经备好了。桌上有热咖啡，窗外有星星也有晚霞，礼盒里藏着一个小蛋糕，猫在桌角打盹，它说可以摸。\n等你回来，灯一直亮着。",
+
+    // 点咖啡时随机出现的提示
+    coffeeTips: [
+      "别熬夜，也别太累。咖啡能提神，但不能替你睡觉。",
+      "这杯还是热的，慢慢喝。手要暖，心也是。",
+      "今天不赶时间，喝完这杯再去做别的事。",
+      "苦一点没关系，后面会回甘的。"
+    ],
+
+    // 窗景模式，按顺序循环切换
+    windows: [
+      { key: "night", label: "静谧星空", tip: "窗外是深夜的星，安静得刚刚好。" },
+      { key: "dusk", label: "黄昏晚霞", tip: "把晚霞调成你喜欢的颜色，整间屋子都暖了。" },
+      { key: "dawn", label: "清晨薄雾", tip: "清晨的光很轻，像一句还没说完的祝福。" }
+    ],
+
+    // 台灯开关
+    lamp: {
+      on: "台灯亮着，暖黄的光把小屋照得很软。",
+      off: "灯关上了，只剩窗外的光。也很好。"
+    },
+
+    // 小猫互动文案（随机）
+    catLines: [
+      "喵。它把脑袋往你手心里蹭了蹭。",
+      "呼噜呼噜——它睡得正香，尾巴尖轻轻晃了一下。",
+      "它说：今天可以什么都不做，就坐在这里。",
+      "猫把爪子搭在你袖子上，像是在说「留下来」。",
+      "它翻了个身，露出肚皮。这是很高的信任等级。"
+    ],
+
+    // 礼盒 / 蛋糕
+    gift: {
+      open: "盒盖掀开了，一只点着蜡烛的小蛋糕慢慢升了上来。",
+      blow: "愿望已经吹进烛火里了。它会替你记着。",
+      relight: "蜡烛又亮了。想许几次愿，都可以。",
+      reset: "礼盒重新盖好，丝带也系回去了。"
+    },
+
+    // 心愿输入
+    wish: {
+      placeholder: "写一句 22 岁的心愿，小屋替你收着…",
+      empty: "先写一句心愿吧，小屋在等。",
+      done: "已经记下了：「{wish}」。小屋会替你守着它。"
+    }
+  }
 };
 
 /* =========================================================================
@@ -788,6 +843,7 @@ const Player = {
           if (kind === "letter") Letter.close();
           if (kind === "lightbox") Lightbox.close();
           if (kind === "slip") closeModal("#slipModal");
+          if (kind === "card") Cabin.closeCard();
         }
       });
     });
@@ -2072,6 +2128,360 @@ function bindGlobal() {
 }
 
 /* =========================================================================
+   14.5 生日小屋
+   ========================================================================= */
+const CABIN_KEY = "ltq22:cabin";
+
+const Cabin = {
+  el: {},
+  state: {},
+  winIdx: 0,
+  bubbleTimer: 0,
+  catTimer: 0,
+  coffeeTimer: 0,
+  audioCtx: null,
+
+  init() {
+    const root = $("#cabin");
+    if (!root) return;
+
+    this.el = {
+      root,
+      scene: $("#cabinScene"),
+      gift: $("#cabinGift"),
+      giftBox: $("#giftBox"),
+      miniCake: $("#miniCake"),
+      win: $("#cabinWindow"),
+      lamp: $("#cabinLamp"),
+      card: $("#cabinCard"),
+      coffee: $("#cabinCoffee"),
+      cat: $("#cabinCat"),
+      bubble: $("#cabinBubble"),
+      hearts: $("#cabinHearts"),
+      status: $("#cabinStatus"),
+      winBtn: $("#cabinWindowBtn"),
+      lampBtn: $("#cabinLampBtn"),
+      resetBtn: $("#cabinResetBtn"),
+      wishForm: $("#cabinWishForm"),
+      wishInput: $("#cabinWishInput"),
+      cardModal: $("#cardModal"),
+      cardText: $("#cardText"),
+      cardSave: $("#cardSave"),
+      cardRestore: $("#cardRestore")
+    };
+
+    this.state = Object.assign(
+      { win: 0, lamp: "on", card: "", wish: "" },
+      Store.get(CABIN_KEY, {}) || {}
+    );
+
+    // 恢复上次的窗景 / 台灯
+    const wins = CONFIG.cabin.windows;
+    this.winIdx = clamp(Number(this.state.win) || 0, 0, wins.length - 1);
+    this.applyWindow(wins[this.winIdx], false);
+    this.applyLamp(this.state.lamp === "off" ? "off" : "on", false);
+
+    // 状态栏可被读屏播报
+    if (this.el.status) this.el.status.setAttribute("aria-live", "polite");
+
+    // 礼盒 → 蛋糕
+    this.el.giftBox?.addEventListener("click", () => this.openGift());
+    this.el.miniCake?.addEventListener("click", () => this.toggleCandle());
+    this.el.resetBtn?.addEventListener("click", () => this.resetGift());
+
+    // 窗景 / 台灯
+    this.el.win?.addEventListener("click", () => this.cycleWindow());
+    this.el.winBtn?.addEventListener("click", () => this.cycleWindow());
+    this.el.lamp?.addEventListener("click", () => this.toggleLamp());
+    this.el.lampBtn?.addEventListener("click", () => this.toggleLamp());
+
+    // 小猫 / 咖啡 / 贺卡
+    this.el.cat?.addEventListener("click", () => this.petCat());
+    this.el.coffee?.addEventListener("click", () => this.sipCoffee());
+    this.el.card?.addEventListener("click", () => this.openCard());
+    this.el.cardSave?.addEventListener("click", () => this.saveCard());
+    this.el.cardRestore?.addEventListener("click", () => this.restoreCard());
+
+    // 心愿
+    this.el.wishForm?.addEventListener("submit", (e) => this.submitWish(e));
+    if (this.el.wishInput) this.el.wishInput.placeholder = CONFIG.cabin.wish.placeholder;
+
+    // 上次记下的心愿
+    if (this.state.wish) {
+      this.setStatus(CONFIG.cabin.wish.done.replace("{wish}", this.state.wish));
+    } else {
+      this.setStatus(CONFIG.cabin.status);
+    }
+  },
+
+  /* ---------- 状态栏 / 气泡 ---------- */
+  setStatus(text) {
+    if (!text || !this.el.status) return;
+    this.el.status.textContent = text;
+  },
+
+  say(text, duration = 3600) {
+    const el = this.el.bubble;
+    if (!el || !text) return;
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(this.bubbleTimer);
+    this.bubbleTimer = setTimeout(() => el.classList.remove("show"), duration);
+  },
+
+  save() {
+    Store.set(CABIN_KEY, this.state);
+  },
+
+  /* ---------- 礼盒 & 小蛋糕 ---------- */
+  openGift() {
+    const gift = this.el.gift;
+    if (!gift || gift.classList.contains("is-open")) return;
+    gift.classList.add("is-open");
+    gift.classList.remove("is-out");
+    if (this.el.resetBtn) this.el.resetBtn.hidden = false;
+    this.setStatus(CONFIG.cabin.gift.open);
+    confettiPop({ particleCount: 44, spread: 62, startVelocity: 32, scalar: 0.85, origin: { y: 0.58 } });
+  },
+
+  toggleCandle() {
+    const gift = this.el.gift;
+    if (!gift || !gift.classList.contains("is-open")) return;
+    const out = gift.classList.toggle("is-out");
+    if (out) {
+      this.setStatus(CONFIG.cabin.gift.blow);
+      this.say("呼——蜡烛灭了，愿望升上去了 ✦", 3200);
+      confettiPop({ particleCount: 80, spread: 78, origin: { y: 0.52 } });
+      celebrate(1);
+    } else {
+      this.setStatus(CONFIG.cabin.gift.relight);
+    }
+  },
+
+  resetGift() {
+    const gift = this.el.gift;
+    if (!gift) return;
+    gift.classList.remove("is-open", "is-out");
+    if (this.el.resetBtn) this.el.resetBtn.hidden = true;
+    this.setStatus(CONFIG.cabin.gift.reset);
+  },
+
+  /* ---------- 窗景 / 台灯 ---------- */
+  cycleWindow() {
+    const wins = CONFIG.cabin.windows;
+    this.winIdx = (this.winIdx + 1) % wins.length;
+    this.applyWindow(wins[this.winIdx], true);
+  },
+
+  applyWindow(win, announce = true) {
+    const scene = this.el.scene;
+    if (!scene || !win) return;
+    const icon = { night: "🌙", dusk: "🌇", dawn: "🌤️" }[win.key] || "🪟";
+    scene.dataset.window = win.key;
+    if (this.el.winBtn) this.el.winBtn.textContent = `${icon} ${win.label}`;
+    this.el.win?.setAttribute("aria-label", `切换窗外景色（当前：${win.label}）`);
+    if (announce) {
+      this.setStatus(win.tip);
+      this.say(win.tip, 3000);
+    }
+    this.state.win = this.winIdx;
+    this.save();
+  },
+
+  toggleLamp() {
+    const on = this.el.scene?.dataset.lamp !== "off";
+    this.applyLamp(on ? "off" : "on", true);
+  },
+
+  applyLamp(mode, announce = true) {
+    const scene = this.el.scene;
+    if (!scene) return;
+    scene.dataset.lamp = mode;
+    if (this.el.lampBtn) {
+      this.el.lampBtn.setAttribute("aria-pressed", mode === "on" ? "true" : "false");
+      this.el.lampBtn.textContent = mode === "on" ? "💡 关掉台灯" : "💡 打开台灯";
+    }
+    if (announce) this.setStatus(mode === "on" ? CONFIG.cabin.lamp.on : CONFIG.cabin.lamp.off);
+    this.state.lamp = mode;
+    this.save();
+  },
+
+  /* ---------- 小猫 ---------- */
+  petCat() {
+    const cat = this.el.cat;
+    if (!cat) return;
+    cat.classList.add("awake");
+    clearTimeout(this.catTimer);
+    this.catTimer = setTimeout(() => cat.classList.remove("awake"), 2400);
+
+    const lines = CONFIG.cabin.catLines;
+    this.say(lines[Math.floor(Math.random() * lines.length)], 3400);
+    this.hearts(6);
+    this.setStatus("小猫醒了，尾巴慢慢卷了一下，又准备睡回去。");
+
+    if (Math.random() < 0.5) this.meow();
+    else this.purr();
+  },
+
+  hearts(count = 5) {
+    const layer = this.el.hearts;
+    if (!layer) return;
+    const n = REDUCED ? Math.min(2, count) : count;
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement("span");
+      s.className = "cabin-heart";
+      s.textContent = Math.random() < 0.3 ? "✦" : "❤";
+      s.style.left = `${rand(56, 84)}%`;
+      s.style.bottom = `${rand(30, 46)}%`;
+      s.style.fontSize = `${rand(11, 17).toFixed(1)}px`;
+      s.style.setProperty("--rot", `${rand(-18, 18).toFixed(0)}deg`);
+      s.style.animationDelay = `${i * 80}ms`;
+      s.addEventListener("animationend", () => s.remove(), { once: true });
+      layer.appendChild(s);
+    }
+  },
+
+  /* ---------- 咖啡 ---------- */
+  sipCoffee() {
+    const tips = CONFIG.cabin.coffeeTips;
+    this.say(tips[Math.floor(Math.random() * tips.length)], 3800);
+    this.setStatus("咖啡还温着，杯口有一点点白气。");
+    const cup = this.el.coffee;
+    if (cup) {
+      cup.classList.add("hot");
+      clearTimeout(this.coffeeTimer);
+      this.coffeeTimer = setTimeout(() => cup.classList.remove("hot"), 1800);
+    }
+  },
+
+  /* ---------- 小贺卡 ---------- */
+  openCard() {
+    const text = this.state.card || CONFIG.cabin.card;
+    if (this.el.cardText) this.el.cardText.value = text;
+    openModal("#cardModal");
+  },
+
+  saveCard() {
+    const value = (this.el.cardText?.value || "").trim();
+    this.state.card = value || CONFIG.cabin.card;
+    this.save();
+    closeModal("#cardModal");
+    toast("小贺卡已经收好了 🌿");
+    this.setStatus("小贺卡收好了，就放在桌角，随时可以再看。");
+  },
+
+  restoreCard() {
+    if (this.el.cardText) this.el.cardText.value = CONFIG.cabin.card;
+    this.setStatus("小贺卡换回了原来那一版。");
+  },
+
+  closeCard() {
+    closeModal("#cardModal");
+  },
+
+  /* ---------- 心愿 ---------- */
+  submitWish(e) {
+    if (e) e.preventDefault();
+    const wish = (this.el.wishInput?.value || "").trim();
+    if (!wish) {
+      toast(CONFIG.cabin.wish.empty);
+      this.el.wishInput?.focus();
+      return;
+    }
+    const text = CONFIG.cabin.wish.done.replace("{wish}", wish);
+    this.state.wish = wish;
+    this.save();
+    this.setStatus(text);
+    this.say(wish.length > 26 ? `${wish.slice(0, 26)}…` : wish, 3600);
+    this.hearts(4);
+    if (this.el.wishInput) this.el.wishInput.value = "";
+    confettiPop({ particleCount: 36, spread: 58, scalar: 0.8, origin: { y: 0.6 } });
+  },
+
+  /* ---------- Web Audio：喵 / 呼噜（不可用时静默） ---------- */
+  audio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!this.audioCtx) this.audioCtx = new AC();
+      if (this.audioCtx.state === "suspended") this.audioCtx.resume().catch(() => {});
+      return this.audioCtx;
+    } catch (err) {
+      return null;
+    }
+  },
+
+  meow() {
+    const ctx = this.audio();
+    if (!ctx) return;
+    try {
+      const t = ctx.currentTime;
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(0.085, t + 0.07);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+      out.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(620, t);
+      osc.frequency.exponentialRampToValueAtTime(900, t + 0.15);
+      osc.frequency.exponentialRampToValueAtTime(540, t + 0.46);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1750, t);
+
+      osc.connect(lp).connect(out);
+      osc.start(t);
+      osc.stop(t + 0.56);
+    } catch (err) {
+      /* 音效不是必需，失败就不出声 */
+    }
+  },
+
+  purr() {
+    const ctx = this.audio();
+    if (!ctx) return;
+    try {
+      const t = ctx.currentTime;
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.linearRampToValueAtTime(0.05, t + 0.16);
+      out.gain.setValueAtTime(0.05, t + 0.92);
+      out.gain.linearRampToValueAtTime(0.0001, t + 1.12);
+      out.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(94, t);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(280, t);
+
+      const trem = ctx.createGain();
+      trem.gain.value = 0.5;
+
+      const lfo = ctx.createOscillator();
+      lfo.type = "sine";
+      lfo.frequency.value = 21;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.5;
+      lfo.connect(lfoGain).connect(trem.gain);
+
+      osc.connect(lp).connect(trem).connect(out);
+      osc.start(t);
+      lfo.start(t);
+      osc.stop(t + 1.18);
+      lfo.stop(t + 1.18);
+    } catch (err) {
+      /* 同上 */
+    }
+  }
+};
+
+/* =========================================================================
    15. 启动
    ========================================================================= */
 function init() {
@@ -2087,6 +2497,7 @@ function init() {
   Slip.init();
   Quiz.init();
   Danmaku.init();
+  Cabin.init();
   bindGlobal();
   Clock.start();
 
