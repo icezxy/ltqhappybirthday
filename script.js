@@ -76,6 +76,12 @@ const CONFIG = {
       note: "安静时都在听"
     },
     {
+      title: "나의 사춘기에게",
+      artist: "脸红的思春期",
+      src: "assets/music/나의 사춘기에게.mp3",
+      note: "没错这里也有这首歌"
+    },
+    {
       title: "生日快乐",
       artist: "周璇",
       src: "assets/music/生日快乐-周璇.mp3",
