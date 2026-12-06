@@ -12,6 +12,7 @@ const PHOTO_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
 const photoPath = (n) => `assets/photos/${n}.jpg`;
 
 const GOLD = 0xf0d8a4;
+const TMP_DIR = new THREE.Vector3();
 const TREE_H = 9;
 const TREE_R = 3.55;
 
@@ -136,6 +137,8 @@ class ChristmasTree {
     this.bindUI();
     this.loadPhotos().then(() => {
       this.countEl.textContent = String(this.photos.length);
+    const totalEl = document.getElementById('treePhotoTotal');
+    if (totalEl) totalEl.textContent = String(this.photos.length);
       this.setHint(this.photos.length ? '' : '没有找到照片，往 assets/photos/ 里放几张就会亮起来。');
     });
 
@@ -713,9 +716,13 @@ class ChristmasTree {
       transparent: true,
       opacity: 0,
       toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
       side: THREE.DoubleSide
     });
     this.focusPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 5.25), this.focusMat);
+    this.focusPlane.renderOrder = 1000;
+    this.focusPlane.frustumCulled = false;
     this.focusGroup.add(this.focusPlane);
 
     this.focusHalo = new THREE.Sprite(
@@ -723,10 +730,13 @@ class ChristmasTree {
         map: softSprite('rgba(255, 236, 190, 0.55)', 'rgba(255, 210, 140, 0)'),
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         blending: THREE.AdditiveBlending,
         opacity: 0
       })
     );
+    this.focusHalo.renderOrder = 999;
+    this.focusHalo.frustumCulled = false;
     this.focusHalo.scale.setScalar(9);
     this.focusHalo.position.z = -0.3;
     this.focusGroup.add(this.focusHalo);
@@ -829,10 +839,12 @@ class ChristmasTree {
     const q = (sel) => document.querySelector(sel);
     q('#treeGestureBtn')?.addEventListener('click', () => this.toggleGesture());
     q('#treeScatterBtn')?.addEventListener('click', () => {
+      this.closeFocus();
       this.setMode('chaos');
       this.toast('🖐️ 照片散成星空，编号还在原地等你');
     });
     q('#treeGatherBtn')?.addEventListener('click', () => {
+      this.closeFocus();
       this.setMode('formed');
       this.toast('✊ 聚回圣诞树 · 照片编号不变');
     });
@@ -866,7 +878,10 @@ class ChristmasTree {
     window.addEventListener('keydown', (e) => {
       if (!this.visible) return;
       if (e.key === 'o' || e.key === 'O') this.handleOk();
-      if (e.key === 'f' || e.key === 'F') this.setMode('formed');
+      if (e.key === 'f' || e.key === 'F') {
+        this.closeFocus();
+        this.setMode('formed');
+      }
       if (e.key === 's' || e.key === 'S') this.setMode('chaos');
       if (e.key === 'Escape') this.closeFocus();
     });
@@ -1015,7 +1030,6 @@ class ChristmasTree {
     this.focusMat.map = texture;
     this.focusMat.needsUpdate = true;
     // 翻页的小动效
-    this.focusGroup.rotation.y = 0.6;
     this.focusGroup.scale.setScalar(0.86 * (this.focusFit || 1));
   }
 
@@ -1200,13 +1214,14 @@ class ChristmasTree {
     if (this.focusHalo) this.focusHalo.material.opacity = next * 0.75;
     if (this.focusGroup) {
       this.focusGroup.visible = next > 0.02;
-      const camDir = new THREE.Vector3();
-      this.camera.getWorldDirection(camDir);
-      this.focusGroup.position.copy(this.camera.position).add(camDir.multiplyScalar(8.2));
-      this.focusGroup.lookAt(this.camera.position);
-      const s = lerp(this.focusGroup.scale.x, this.focusFit || 1, clamp(delta * 5, 0, 1));
-      this.focusGroup.scale.setScalar(Math.max(0.5, s));
-      this.focusGroup.rotation.y *= 1 - clamp(delta * 4, 0, 1);
+      if (this.focusGroup.visible) {
+        // 贴着相机当公告板：位置跟相机、朝向直接抄相机四元数，避免每帧抖
+        const camDir = TMP_DIR.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+        this.focusGroup.position.copy(this.camera.position).addScaledVector(camDir, 8.2);
+        this.focusGroup.quaternion.copy(this.camera.quaternion);
+        const s = lerp(this.focusGroup.scale.x, this.focusFit || 1, clamp(delta * 5, 0, 1));
+        this.focusGroup.scale.setScalar(Math.max(0.5, s));
+      }
     }
     if (next <= 0.02 && target === 0) this.focusIndex = this.focusIndex === -1 ? -1 : this.focusIndex;
   }
