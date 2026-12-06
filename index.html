@@ -14,7 +14,18 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Noto+Serif+SC:wght@300;400;500;600&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet" />
 
 <link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="tree/tree.css" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e2418'/%3E%3Cpath d='M32 13c9.5 6.4 14 13.6 14 21a14 14 0 0 1-28 0c0-7.4 4.5-14.6 14-21z' fill='%23a9c6a0'/%3E%3Cpath d='M32 22v26' stroke='%230e2418' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+<!-- Three.js：手势圣诞树用，浏览器与 CDN 都可用 -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.161.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.161.0/examples/jsm/"
+  }
+}
+</script>
 </head>
 
 <body data-theme="forest">
@@ -43,6 +54,7 @@
       <span class="theme-label" id="themeLabel">森系暮光</span>
     </button>
     <a class="top-link" href="#cabin">生日小屋</a>
+    <a class="top-link" href="#tree">手势圣诞树</a>
     <a class="top-link" href="#wishes">留下祝福</a>
   </div>
 </header>
@@ -283,6 +295,58 @@
     </form>
   </section>
 
+  <!-- ======================= 手势圣诞树 ======================= -->
+  <section class="section tree-section" id="tree">
+    <div class="section-head">
+      <p class="eyebrow">GESTURE CHRISTMAS TREE</p>
+      <h2>一棵听你手势的圣诞树</h2>
+      <p class="section-sub">
+        树上挂着的 19 张照片，全是你。<br />
+        👌 放大最近的那张、再 👌 换下一张；🖐️ 让它们散成星空；✊ 收回树上，编号从不乱。
+      </p>
+    </div>
+
+    <div class="tree-stage" id="treeStage" data-mode="formed">
+      <canvas id="treeCanvas" class="tree-canvas" aria-label="3D 手势圣诞树"></canvas>
+
+      <div class="tree-filewarn" id="treeFileWarn" hidden>
+        <strong>要用本地服务器打开，不能双击 HTML</strong>
+        <p>你现在是 <code>file://</code> 打开的。浏览器会把 ES 模块和照片纹理一起拦掉，所以树和照片都出不来——不是文件坏了。</p>
+        <p>双击同目录下的 <code>start.cmd</code>，它会自己开浏览器到 <code>http://127.0.0.1:5510</code>；装过 VS Code 的话用 Live Server 打开也一样。</p>
+      </div>
+
+      <div class="tree-hud">
+        <div class="tree-chip" id="treeModeChip" data-mode="formed"><i></i><span>聚合成树</span></div>
+        <div class="tree-chip tree-chip--count">照片 <b id="treePhotoCount">0</b> 张</div>
+        <div class="tree-chip" id="treeGestureChip" hidden><span>手势：待机</span></div>
+      </div>
+
+      <div class="tree-cam" id="treeCam" hidden>
+        <video id="treeVideo" playsinline muted autoplay></video>
+        <canvas id="treeHandCanvas"></canvas>
+        <span class="tree-cam-label">手势镜头</span>
+      </div>
+
+      <div class="tree-toast" id="treeToast" role="status" aria-live="polite"></div>
+
+      <div class="tree-legend">
+        <span><b>👌</b> 放大 / 下一张</span>
+        <span><b>🖐️</b> 散成星空</span>
+        <span><b>✊</b> 聚回圣诞树</span>
+      </div>
+    </div>
+
+    <div class="tree-actions">
+      <button class="btn btn-primary" id="treeGestureBtn" type="button">✋ 开启手势控制</button>
+      <button class="btn btn-ghost" id="treeFocusBtn" type="button">👌 放大下一张</button>
+      <button class="btn btn-ghost" id="treeScatterBtn" type="button">🖐️ 散成星空</button>
+      <button class="btn btn-ghost" id="treeGatherBtn" type="button">✊ 聚回圣诞树</button>
+      <button class="btn btn-ghost is-active" id="treeOrbitBtn" type="button">🎥 自动环绕中</button>
+    </div>
+
+    <p class="tree-hint" id="treeHint">拖动可以绕着树走一圈，滚轮缩放。没有摄像头也能用上面的按钮。</p>
+  </section>
+
   <!-- ======================= 祝福弹幕墙 ======================= -->
   <section class="section wishes-section" id="wishes">
     <div class="section-head">
@@ -487,5 +551,23 @@
 <!-- canvas-confetti 彩带库：CDN 不可用时脚本会自动回落到自带的粒子彩带 -->
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js" defer></script>
 <script src="script.js" defer></script>
+<script type="module" src="tree/tree.js"></script>
+
+  <script>
+    /* file:// 兜底提示：模块脚本会被浏览器直接拦掉，所以这段必须用经典脚本 */
+    if (location.protocol === 'file:') {
+      var revealFileWarn = function () {
+        var warn = document.getElementById('treeFileWarn');
+        if (warn) warn.hidden = false;
+        var hint = document.getElementById('treeHint');
+        if (hint) hint.textContent = '当前是 file:// 打开，浏览器会拦下 3D 模块与照片——双击 start.cmd 换成 http://127.0.0.1:5510 就好了。';
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', revealFileWarn);
+      } else {
+        revealFileWarn();
+      }
+    }
+  </script>
 </body>
 </html>
