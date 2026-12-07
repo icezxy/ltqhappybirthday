@@ -8,7 +8,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GestureTracker } from './gesture.js';
 
-const PHOTO_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const PHOTO_NUMBERS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+  13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+];
 const photoPath = (n) => `assets/photos/${n}.jpg`;
 
 const GOLD = 0xf0d8a4;
@@ -22,7 +25,17 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /* ---------------------------- 工具：拍立得贴图 ---------------------------- */
 function polaroidTexture(image, index, total) {
   const W = 512;
-  const H = 640;
+  const pad = 26;
+  const innerW = W - pad * 2;
+
+  // 照片区高宽比跟着原图走，极端比例夹到合理范围；夹紧的差额用纸色留白补上（contain），
+  // 照片本身既不裁切也不拉伸
+  const rawAR = image.height / Math.max(1, image.width);
+  const photoAR = Math.min(1.95, Math.max(0.45, rawAR));
+  const photoH = Math.round(innerW * photoAR);
+  const footer = 96;
+  const H = pad * 2 + photoH + footer;
+
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -36,49 +49,45 @@ function polaroidTexture(image, index, total) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // 照片区域（等比裁切填满）
-  const pad = 28;
-  const size = W - pad * 2;
+  // 照片区域：原图整体等比放进框里
   const sw = image.width;
   const sh = image.height;
-  const scale = Math.max(size / sw, size / sh);
+  const scale = Math.min(innerW / sw, photoH / sh);
   const dw = sw * scale;
   const dh = sh * scale;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(pad, pad, size, size);
-  ctx.clip();
-  ctx.drawImage(image, pad + (size - dw) / 2, pad + (size - dh) / 2, dw, dh);
-  ctx.restore();
+  ctx.fillStyle = '#f8f3e4';
+  ctx.fillRect(pad, pad, innerW, photoH);
+  ctx.drawImage(image, pad + (innerW - dw) / 2, pad + (photoH - dh) / 2, dw, dh);
 
-  // 照片内阴影 / 描边
+  // 照片描边
   ctx.strokeStyle = 'rgba(44, 66, 52, 0.18)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(pad, pad, size, size);
+  ctx.strokeRect(pad, pad, innerW, photoH);
 
-  // 底部手写感标签
-  ctx.fillStyle = '#2c4234';
-  ctx.font = '600 34px "Cormorant Garamond", "Noto Serif SC", serif';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`No.${String(index).padStart(2, '0')}`, pad + 4, H - 92);
+  // 底部标签
+  const baseY = pad + photoH;
 
-  ctx.fillStyle = '#7e8f6c';
-  ctx.font = '400 22px "Noto Sans SC", "PingFang SC", sans-serif';
-  ctx.fillText(`刘天勤 · 22 岁 · ${index} / ${total}`, pad + 4, H - 52);
-
-  // 金色小线条
   ctx.strokeStyle = 'rgba(196, 158, 96, 0.75)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(pad + 4, H - 118);
-  ctx.lineTo(W - pad - 130, H - 118);
+  ctx.moveTo(pad + 4, baseY + 16);
+  ctx.lineTo(W - pad - 130, baseY + 16);
   ctx.stroke();
+
+  ctx.fillStyle = '#2c4234';
+  ctx.font = '600 34px "Cormorant Garamond", "Noto Serif SC", serif';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(`No.${String(index).padStart(2, '0')}`, pad + 4, baseY + 44);
+
+  ctx.fillStyle = '#7e8f6c';
+  ctx.font = '400 22px "Noto Sans SC", "PingFang SC", sans-serif';
+  ctx.fillText(`刘天勤 · 22 岁 · ${index} / ${total}`, pad + 4, baseY + 80);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
-  return tex;
+  return { texture: tex, aspect: H / W };
 }
 
 function softSprite(inner = 'rgba(255, 232, 178, 0.9)', outer = 'rgba(255, 214, 130, 0)') {
@@ -128,7 +137,10 @@ class ChristmasTree {
     this.initLights();
     this.buildSky();
     this.buildGround();
+    this.buildBase();
+    this.buildTreeMass();
     this.buildNeedles();
+    this.buildGarland();
     this.buildLights();
     this.buildOrnaments();
     this.buildStar();
@@ -312,11 +324,89 @@ class ChristmasTree {
 
     // 树干
     this.trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.52, 1.6, 16),
+      new THREE.CylinderGeometry(0.3, 0.46, 1.1, 16),
       new THREE.MeshStandardMaterial({ color: 0x5b3d29, roughness: 0.85, metalness: 0.05, transparent: true })
     );
-    this.trunk.position.y = 0.55;
+    this.trunk.position.y = 0.36;
     this.treeGroup.add(this.trunk);
+  }
+
+  buildBase() {
+    // 雪地光圈
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.12, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(238, 250, 240, 0.85)');
+    g.addColorStop(0.5, 'rgba(206, 236, 214, 0.36)');
+    g.addColorStop(1, 'rgba(190, 226, 200, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const snowDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(3.9, 64),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+    );
+    snowDisc.rotation.x = -Math.PI / 2;
+    snowDisc.position.y = 0.01;
+    this.treeGroup.add(snowDisc);
+
+    // 树下的礼物盒
+    const wrapColors = [0x1d4b32, 0x2f6f4a, 0x8a3f34, 0xcfd9b4];
+    const ribbon = new THREE.MeshStandardMaterial({ color: 0xe8cb92, metalness: 0.65, roughness: 0.35 });
+    const boxes = [
+      [3.15, 1.05, 0.95, 0.66, 0.3],
+      [-3.05, 1.35, 0.78, 0.52, -0.5],
+      [1.75, 3.35, 0.7, 0.44, 0.9],
+      [-1.15, 3.5, 0.55, 0.36, 0.25]
+    ];
+    boxes.forEach(([x, z, size1, h, rot], i) => {
+      const box = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(size1, h, size1 * 0.92),
+        new THREE.MeshStandardMaterial({ color: wrapColors[i % wrapColors.length], roughness: 0.7, metalness: 0.1 })
+      );
+      body.position.y = h / 2;
+      box.add(body);
+      const strapA = new THREE.Mesh(new THREE.BoxGeometry(size1 * 0.16, h * 1.02, size1 * 0.94), ribbon);
+      strapA.position.y = h / 2;
+      box.add(strapA);
+      const strapB = new THREE.Mesh(new THREE.BoxGeometry(size1 * 1.02, h * 1.02, size1 * 0.16), ribbon);
+      strapB.position.y = h / 2;
+      box.add(strapB);
+      box.position.set(x, 0, z);
+      box.rotation.y = rot;
+      this.treeGroup.add(box);
+    });
+  }
+
+  buildTreeMass() {
+    const h = TREE_H - 1.1;
+    const geo = new THREE.ConeGeometry(TREE_R * 0.84, h, 72, 26, false);
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i += 1) {
+      v.fromBufferAttribute(pos, i);
+      const wobble = 1 + (Math.sin(v.y * 5.1) + Math.cos(v.x * 1.7 + v.z * 1.3)) * 0.022;
+      const localY = v.y + h / 2;
+      const rootFold = 0.42 + 0.58 * THREE.MathUtils.smoothstep(localY, 0.0, 1.5);
+      v.x *= wobble * rootFold;
+      v.z *= wobble * rootFold;
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x0a2a19,
+      roughness: 0.95,
+      metalness: 0.05,
+      flatShading: true,
+      side: THREE.DoubleSide
+    });
+    this.treeMass = new THREE.Mesh(geo, mat);
+    this.treeMass.position.y = 0.06 + h / 2;
+    this.treeGroup.add(this.treeMass);
   }
 
   needleTexture() {
@@ -342,30 +432,45 @@ class ChristmasTree {
 
   buildNeedles() {
     const isMobile = window.innerWidth < 760;
-    const count = isMobile ? 6500 : 12000;
+    const count = isMobile ? 14000 : 30000;
     const pos = new Float32Array(count * 3);
     const chaos = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
 
-    const cDeep = new THREE.Color(0x13452a);
-    const cMid = new THREE.Color(0x46a869);
-    const cTip = new THREE.Color(0xb6f4bd);
-    const cGold = new THREE.Color(0xf2d9a2);
+    const cDeep = new THREE.Color(0x0c3320);
+    const cMid = new THREE.Color(0x2c8450);
+    const cTip = new THREE.Color(0x86d99a);
+    const cGold = new THREE.Color(0xffd79c);
+    const cSnow = new THREE.Color(0xe6f5ec);
     const tmp = new THREE.Color();
 
+    const LAYERS = 8;
+    const baseY = 0.42;
+    const topY = TREE_H - 0.2;
+    const span = topY - baseY;
+
     for (let i = 0; i < count; i += 1) {
-      // 圆锥面均匀采样：半径大的地方自然更密
+      // 圆锥面上均匀取点：越靠下越密，轮廓自然
       const u = Math.random();
-      const t = 1 - Math.sqrt(1 - u); // 0 = 底部, 1 = 顶部
-      const y = 0.55 + t * (TREE_H - 0.75);
-      const radius = TREE_R * (1 - t) * (0.72 + Math.random() * 0.3);
+      const t = Math.pow(u, 0.82);
+      const tierPhase = (t * LAYERS) % 1;
+
+      const trunkR = TREE_R * Math.pow(1 - t, 1.18);
+      // 树根处收拢，避免像一把伞悬在半空
+      const rootTaper = 0.5 + 0.5 * THREE.MathUtils.smoothstep(t, 0.0, 0.12);
+      // 每层枝条末端向下张开一点，做出冷杉的层叠轮廓
+      const flare = 1 + 0.075 * (1 - tierPhase) - 0.035;
+      const inside = Math.random() < 0.18 ? 0.55 + Math.random() * 0.28 : 0.9 + Math.random() * 0.18;
+      const radius = trunkR * flare * inside * rootTaper;
+
+      const droop = (1 - t) * 0.34 * tierPhase * (0.4 + Math.random() * 0.6);
+      const jitterY = (Math.random() - 0.5) * 0.09;
       const ang = Math.random() * Math.PI * 2;
-      const droop = Math.pow(1 - t, 1.6) * Math.random() * 0.55;
 
       pos[i * 3] = Math.cos(ang) * radius;
-      pos[i * 3 + 1] = y - droop;
+      pos[i * 3 + 1] = baseY + t * span - droop + jitterY;
       pos[i * 3 + 2] = Math.sin(ang) * radius;
 
       const rChaos = 12 + Math.random() * 11;
@@ -375,19 +480,24 @@ class ChristmasTree {
       chaos[i * 3 + 1] = 4.8 + rChaos * Math.cos(phi) * 0.78;
       chaos[i * 3 + 2] = Math.max(-16, rChaos * Math.sin(phi) * Math.sin(theta) * 0.85 - 3);
 
-      const gold = Math.random() < 0.05;
-      if (gold) {
+      const roll = Math.random();
+      if (roll < 0.03) {
         tmp.copy(cGold);
+        sizes[i] = 2.0;
+      } else if (roll < 0.055) {
+        tmp.copy(cSnow);
+        sizes[i] = 1.7;
       } else {
-        tmp.copy(cDeep).lerp(cMid, Math.random() * 0.75 + t * 0.25);
-        if (Math.random() < 0.22) tmp.lerp(cTip, 0.55 + t * 0.45);
+        const tipLight = 1 - tierPhase;
+        tmp.copy(cDeep).lerp(cMid, 0.2 + Math.random() * 0.55 + tipLight * 0.18);
+        if (Math.random() < 0.3) tmp.lerp(cTip, 0.25 + tipLight * 0.45);
+        sizes[i] = 0.8 + Math.random() * 1.35;
       }
+      if (isMobile) sizes[i] *= 0.8;
+
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;
       colors[i * 3 + 2] = tmp.b;
-
-      sizes[i] = gold ? 3.0 : 2.2 + Math.random() * 2.4;
-      if (isMobile) sizes[i] *= 0.7;
       phases[i] = Math.random() * Math.PI * 2;
     }
 
@@ -422,17 +532,15 @@ class ChristmasTree {
         varying float vAlpha;
         void main() {
           vec3 p = mix(position, aChaos, uMode);
-          float swirl = uMode * 2.0;
-          float wob = sin(uTime * 0.7 + aPhase + p.y * 0.35) * (0.035 + uMode * 0.12);
+          float wob = sin(uTime * 0.7 + aPhase + p.y * 0.35) * (0.015 + uMode * 0.12);
           p.x += wob;
-          p.z += cos(uTime * 0.62 + aPhase + p.y * 0.3) * (0.035 + uMode * 0.12);
-          p.xz = mat2(cos(swirl * 0.02), -sin(swirl * 0.02), sin(swirl * 0.02), cos(swirl * 0.02)) * p.xz;
+          p.z += cos(uTime * 0.62 + aPhase + p.y * 0.3) * (0.015 + uMode * 0.12);
 
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = min(aSize * uPixelRatio * (300.0 / max(0.001, -mv.z)) * mix(1.0, 0.38, uMode), 26.0 * uPixelRatio);
+          gl_PointSize = min(aSize * uPixelRatio * (300.0 / max(0.001, -mv.z)) * mix(1.0, 0.34, uMode), 16.0 * uPixelRatio);
           gl_Position = projectionMatrix * mv;
           vColor = aColor;
-          vAlpha = (0.62 + 0.38 * sin(uTime * 1.8 + aPhase * 3.0)) * mix(1.0, 0.66, uMode);
+          vAlpha = (0.78 + 0.22 * sin(uTime * 1.8 + aPhase * 3.0)) * mix(1.0, 0.66, uMode);
         }
       `,
       fragmentShader: `
@@ -442,7 +550,7 @@ class ChristmasTree {
         void main() {
           vec4 tex = texture2D(uMap, gl_PointCoord);
           if (tex.a < 0.06) discard;
-          gl_FragColor = vec4(vColor * (0.85 + 0.35 * vAlpha), tex.a * 0.96);
+          gl_FragColor = vec4(vColor * (1.0 + 0.18 * vAlpha), tex.a * 0.98);
         }
       `
     });
@@ -451,21 +559,69 @@ class ChristmasTree {
     this.treeGroup.add(this.needles);
   }
 
+  // 螺旋灯带上的一个点（0 = 树底，1 = 树顶）
+  garlandPoint(t, extra = 0) {
+    const turns = 7.5;
+    const tt = 0.08 + t * 0.9;
+    const y = 0.85 + tt * (TREE_H - 1.7);
+    const r = TREE_R * Math.pow(1 - tt, 1.18) * 0.97 + 0.12 + extra;
+    const a = t * Math.PI * 2 * turns;
+    return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+
+  buildGarland() {
+    const pts = [];
+    for (let i = 0; i <= 260; i += 1) pts.push(this.garlandPoint(i / 260));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, 640, 0.019, 6, false);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffe9bf,
+      metalness: 1,
+      roughness: 0.28,
+      emissive: 0xffc487,
+      emissiveIntensity: 0.32
+    });
+    this.garland = new THREE.Mesh(geo, mat);
+    this.treeGroup.add(this.garland);
+
+    // 灯带上的玻璃小灯珠
+    const bulbCount = window.innerWidth < 760 ? 90 : 150;
+    const bulbGeo = new THREE.SphereGeometry(0.055, 8, 6);
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfff0cf,
+      emissive: 0xffcf8f,
+      emissiveIntensity: 1.15,
+      metalness: 0.2,
+      roughness: 0.3
+    });
+    this.bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, bulbCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < bulbCount; i += 1) {
+      const t = (i + 0.5) / bulbCount;
+      const p = this.garlandPoint(t, 0.02 + Math.random() * 0.03);
+      dummy.position.copy(p);
+      dummy.position.y -= 0.05;
+      dummy.scale.setScalar(0.8 + Math.random() * 0.7);
+      dummy.updateMatrix();
+      this.bulbs.setMatrixAt(i, dummy.matrix);
+    }
+    this.bulbs.instanceMatrix.needsUpdate = true;
+    this.treeGroup.add(this.bulbs);
+  }
+
   buildLights() {
-    const count = window.innerWidth < 760 ? 260 : 460;
+    const count = window.innerWidth < 760 ? 110 : 180;
     const pos = new Float32Array(count * 3);
     const phase = new Float32Array(count);
     const colors = new Float32Array(count * 3);
     const palette = [0xffd79a, 0xffe9c4, 0xfff6e2, 0xffc27a];
 
     for (let i = 0; i < count; i += 1) {
-      const t = Math.pow(Math.random(), 0.85);
-      const y = 0.7 + t * (TREE_H - 1.2);
-      const radius = TREE_R * (1 - t) * 1.02 + 0.12;
-      const ang = Math.random() * Math.PI * 2;
-      pos[i * 3] = Math.cos(ang) * radius;
-      pos[i * 3 + 1] = y;
-      pos[i * 3 + 2] = Math.sin(ang) * radius;
+      const t = (i + 0.5) / count;
+      const p = this.garlandPoint(t, 0.05 + Math.random() * 0.05);
+      pos[i * 3] = p.x;
+      pos[i * 3 + 1] = p.y + (Math.random() - 0.5) * 0.06;
+      pos[i * 3 + 2] = p.z;
       phase[i] = Math.random() * Math.PI * 2;
       const c = new THREE.Color(palette[i % palette.length]);
       colors[i * 3] = c.r;
@@ -507,10 +663,10 @@ class ChristmasTree {
         void main() {
           vec3 p = mix(position, aChaos, uMode);
           float burst = uMode * 1.2;
-          p.y += sin(uTime * 1.2 + aPhase) * 0.06;
+          p.y += sin(uTime * 1.2 + aPhase) * 0.05;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           vTwinkle = 0.45 + 0.55 * sin(uTime * 2.4 + aPhase * 1.7);
-          gl_PointSize = (2.6 + vTwinkle * 5.0 + burst) * uPixelRatio * (60.0 / max(1.0, -mv.z));
+          gl_PointSize = (2.0 + vTwinkle * 4.2 + burst) * uPixelRatio * (60.0 / max(1.0, -mv.z));
           gl_Position = projectionMatrix * mv;
           vColor = aColor;
         }
@@ -522,8 +678,8 @@ class ChristmasTree {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
           float core = smoothstep(0.5, 0.0, d);
-          float a = pow(core, 1.7) * (0.55 + vTwinkle * 0.75);
-          gl_FragColor = vec4(vColor * (1.2 + vTwinkle), a);
+          float a = pow(core, 1.7) * (0.6 + vTwinkle * 0.8);
+          gl_FragColor = vec4(vColor * (1.25 + vTwinkle), a);
         }
       `
     });
@@ -533,23 +689,26 @@ class ChristmasTree {
   }
 
   buildOrnaments() {
-    const ballCount = window.innerWidth < 760 ? 44 : 74;
-    const ballGeo = new THREE.SphereGeometry(1, 16, 12);
-    const ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.85 });
+    const ballCount = window.innerWidth < 760 ? 46 : 78;
+    const ballGeo = new THREE.SphereGeometry(1, 18, 12);
+    const ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.9 });
     this.balls = new THREE.InstancedMesh(ballGeo, ballMat, ballCount);
 
-    const palette = [0xf4dfae, 0xd9b26f, 0xcfe6c4, 0xa9c6a0, 0x9a4f3d, 0xe8e3c8];
+    const palette = [0xf7e4b8, 0xe0b877, 0xcf3f34, 0xf2efe0, 0x9fc0a0, 0xb8452f];
     this.ballData = [];
     const dummy = new THREE.Object3D();
 
     for (let i = 0; i < ballCount; i += 1) {
-      const t = 0.06 + Math.random() * 0.85;
-      const y = 0.85 + t * (TREE_H - 1.4);
-      const radius = TREE_R * (1 - t) * 1.03 + 0.16;
-      const ang = Math.random() * Math.PI * 2;
-      const scale = 0.1 + Math.random() * 0.1;
+      const t = 0.03 + ((i + Math.random() * 0.6) / ballCount) * 0.93;
+      const p = this.garlandPoint(t, 0.04);
+      const sway = 0.18;
+      const cone = new THREE.Vector3(
+        p.x + (Math.random() - 0.5) * sway,
+        p.y - 0.09 - Math.random() * 0.22,
+        p.z + (Math.random() - 0.5) * sway
+      );
+      const scale = 0.085 + Math.random() * 0.075;
 
-      const cone = new THREE.Vector3(Math.cos(ang) * radius, y, Math.sin(ang) * radius);
       const cAng = Math.random() * Math.PI * 2;
       const cRad = 7 + Math.random() * 5.2;
       const cPhi = Math.acos(THREE.MathUtils.randFloatSpread(1.8));
@@ -571,26 +730,24 @@ class ChristmasTree {
     this.treeGroup.add(this.balls);
 
     // 小礼盒
-    const giftCount = 12;
+    const giftCount = 14;
     const giftGeo = new THREE.BoxGeometry(1, 1, 1);
-    const giftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.25 });
+    const giftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.3 });
     this.gifts = new THREE.InstancedMesh(giftGeo, giftMat, giftCount);
     this.giftData = [];
-    const giftPalette = [0x1f5a3b, 0x2e7d54, 0xd9b26f, 0x9a4f3d, 0xe8e3c8];
+    const giftPalette = [0x1f5a3b, 0x2e7d54, 0xd9b26f, 0xa8453a, 0xf2efe0];
 
     for (let i = 0; i < giftCount; i += 1) {
-      const t = 0.05 + Math.random() * 0.5;
-      const y = 0.95 + t * (TREE_H - 2.4);
-      const radius = TREE_R * (1 - t) * 1.04 + 0.2;
-      const ang = Math.random() * Math.PI * 2;
-      const scale = 0.22 + Math.random() * 0.12;
-      const cone = new THREE.Vector3(Math.cos(ang) * radius, y, Math.sin(ang) * radius);
+      const t = 0.05 + ((i + Math.random() * 0.5) / giftCount) * 0.62;
+      const p = this.garlandPoint(t, 0.1);
+      const cone = new THREE.Vector3(p.x, p.y - 0.2, p.z);
+      const scale = 0.18 + Math.random() * 0.1;
       const cAng = Math.random() * Math.PI * 2;
       const cRad = 7.5 + Math.random() * 5;
       const chaos = new THREE.Vector3(Math.cos(cAng) * cRad, 4.2 + (Math.random() - 0.5) * 8, Math.sin(cAng) * cRad * 0.7);
 
       dummy.position.copy(cone);
-      dummy.rotation.set(Math.random(), Math.random(), Math.random());
+      dummy.rotation.set(Math.random() * 0.5, Math.random() * Math.PI, Math.random() * 0.5);
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
       this.gifts.setMatrixAt(i, dummy.matrix);
@@ -650,9 +807,46 @@ class ChristmasTree {
         opacity: 0.62
       })
     );
-    this.starHalo.scale.setScalar(3.6);
+    this.starHalo.scale.setScalar(2.8);
     this.starHalo.position.copy(this.star.position);
     this.treeGroup.add(this.starHalo);
+
+    const sparkCanvas = document.createElement('canvas');
+    sparkCanvas.width = sparkCanvas.height = 128;
+    const sctx = sparkCanvas.getContext('2d');
+    const grad = sctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255, 246, 214, 0.95)');
+    grad.addColorStop(0.3, 'rgba(255, 224, 160, 0.45)');
+    grad.addColorStop(1, 'rgba(255, 200, 120, 0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 128, 128);
+    sctx.globalCompositeOperation = 'lighter';
+    sctx.fillStyle = 'rgba(255, 250, 232, 0.85)';
+    sctx.beginPath();
+    sctx.moveTo(64, 2);
+    sctx.lineTo(70, 58);
+    sctx.lineTo(126, 64);
+    sctx.lineTo(70, 70);
+    sctx.lineTo(64, 126);
+    sctx.lineTo(58, 70);
+    sctx.lineTo(2, 64);
+    sctx.lineTo(58, 58);
+    sctx.closePath();
+    sctx.fill();
+    const sparkTex = new THREE.CanvasTexture(sparkCanvas);
+    sparkTex.colorSpace = THREE.SRGBColorSpace;
+    this.starSpark = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: sparkTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.5
+      })
+    );
+    this.starSpark.scale.setScalar(2.4);
+    this.starSpark.position.copy(this.star.position);
+    this.treeGroup.add(this.starSpark);
 
     this.starLight = new THREE.PointLight(0xffd79a, 30, 14, 2);
     this.starLight.position.copy(this.star.position);
@@ -762,14 +956,22 @@ class ChristmasTree {
     const total = items.length;
     if (!total) return;
 
-    const ringGeo = new THREE.PlaneGeometry(0.98, 1.22);
-
     items.forEach((item, i) => {
-      const tex = polaroidTexture(item.img, i + 1, total);
-      if (!tex) return;
+      const made = polaroidTexture(item.img, i + 1, total);
+      if (!made) return;
+      const tex = made.texture;
+      const aspect = made.aspect;
+
+      const cardW = 0.9;
+      const cardH = cardW * aspect;
+      const halfH = cardH / 2;
+      const ringGeo = new THREE.PlaneGeometry(cardW, cardH);
 
       const group = new THREE.Group();
-      const paper = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
+      const paper = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, color: 0xf3ecda })
+      );
       group.add(paper);
 
       // 别针
@@ -777,13 +979,13 @@ class ChristmasTree {
         new THREE.CylinderGeometry(0.022, 0.022, 0.14, 8),
         new THREE.MeshStandardMaterial({ color: GOLD, metalness: 1, roughness: 0.2 })
       );
-      clip.position.y = 0.63;
+      clip.position.y = halfH + 0.06;
       group.add(clip);
 
       // 吊线
       const lineGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, 0.66, 0),
-        new THREE.Vector3(0, 1.15, -0.06)
+        new THREE.Vector3(0, halfH + 0.1, 0),
+        new THREE.Vector3(0, halfH + 0.58, -0.06)
       ]);
       const line = new THREE.Line(
         lineGeo,
@@ -794,7 +996,7 @@ class ChristmasTree {
       // 树上的位置：黄金角螺旋
       const t = 0.1 + (i / Math.max(1, total - 1)) * 0.72;
       const y = 1.05 + t * (TREE_H - 2.1);
-      const radius = TREE_R * (1 - t) * 0.96 + 0.62;
+      const radius = TREE_R * Math.pow(1 - t, 1.12) * 0.96 + 0.72;
       const theta = i * 2.39996 + 0.6;
       const conePos = new THREE.Vector3(Math.cos(theta) * radius, y, Math.sin(theta) * radius);
 
@@ -823,6 +1025,7 @@ class ChristmasTree {
       this.photos.push({
         index: i,
         texture: tex,
+        aspect,
         group,
         paper,
         conePos,
@@ -1011,10 +1214,30 @@ class ChristmasTree {
     return best >= 0 ? best : 0;
   }
 
+  applyFocusAspect(aspect) {
+    const ratio = Math.min(2.1, Math.max(0.45, aspect || 1.28));
+    if (this.focusAspect === ratio) return;
+    this.focusAspect = ratio;
+    this.focusPlane.geometry.dispose();
+    this.focusPlane.geometry = new THREE.PlaneGeometry(4.2, 4.2 * ratio);
+    this.updateFocusFit();
+  }
+
+  updateFocusFit() {
+    const w = this.stage.clientWidth;
+    const h = this.stage.clientHeight;
+    if (!w || !h) return;
+    const visibleH = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * 8.2;
+    const visibleW = visibleH * this.camera.aspect;
+    const cardH = 4.2 * (this.focusAspect || 1.28);
+    this.focusFit = Math.min(1, (visibleH * 0.8) / cardH, (visibleW * 0.86) / 4.2);
+  }
+
   openFocus(index) {
     if (!this.photos.length) return;
     index = clamp(index, 0, this.photos.length - 1);
     this.focusIndex = index;
+    this.applyFocusAspect(this.photos[index].aspect);
     const texture = this.photos[index].texture;
     this.focusMat.map = texture;
     this.focusMat.needsUpdate = true;
@@ -1026,6 +1249,7 @@ class ChristmasTree {
 
   setFocusTexture(index) {
     this.focusIndex = index;
+    this.applyFocusAspect(this.photos[index].aspect);
     const texture = this.photos[index].texture;
     this.focusMat.map = texture;
     this.focusMat.needsUpdate = true;
@@ -1076,9 +1300,7 @@ class ChristmasTree {
     this.camera.fov = w < 720 ? 52 : 40;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
-    const visibleH = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * 8.2;
-    const visibleW = visibleH * this.camera.aspect;
-    this.focusFit = Math.min(1, (visibleH * 0.8) / 5.25, (visibleW * 0.88) / 4.2);
+    this.updateFocusFit();
     const dpr = this.renderer.getPixelRatio();
     if (this.needleUniforms) this.needleUniforms.uPixelRatio.value = dpr;
     if (this.lightUniforms) this.lightUniforms.uPixelRatio.value = dpr;
@@ -1124,6 +1346,10 @@ class ChristmasTree {
     }
 
     if (this.trunk) this.trunk.material.opacity = Math.max(0, 1 - this.modeMix * 1.25);
+    if (this.treeMass) {
+      this.treeMass.material.opacity = Math.max(0, 1 - this.modeMix * 1.15);
+      this.treeMass.material.transparent = this.treeMass.material.opacity < 0.99;
+    }
     this.updatePhotos(delta, time);
     this.updateOrnaments(delta, time);
     this.updateStar(time);
