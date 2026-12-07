@@ -99,48 +99,44 @@ const CONFIG = {
      motif 可选：leaf / sun / hills / moon / sprout / star                     */
   gallery: [
     {
-      date: "演唱会", title: "绿色的应援", motif: "star", pos: "50% 32%",
-      colors: ["#2f5d3a", "#a8c69f"], photo: "assets/images/image1.jpg",
-      caption: "绿色的美瞳，绿色的发夹是为这一场尖叫的威神演唱会特意戴的。"
+      date: "2025.7.5", title: "八嘎雅鹿", motif: "star", pos: "50% 32%",
+      colors: ["#2f5d3a", "#a8c69f"], photo: "assets/images/image1.png",
+      caption: "哭了又要被骂"
     },
     {
-      date: "自习室", title: "英语日语怎么这么难", motif: "leaf", pos: "50% 38%",
-      colors: ["#3c6b4a", "#cfe0b4"], photo: "assets/images/image2.jpg",
-      caption: "你说日语很难，可八嘎你说得比谁都多；你说英语很难，现在也能正常与外国人交流。"
+      date: "everyday", title: "捅了王八池了", motif: "leaf", pos: "50% 38%",
+      colors: ["#3c6b4a", "#cfe0b4"], photo: "assets/images/image2.png",
+      caption: "给小王八讲故事呢"
     },
     {
-      date: "青海", title: "抱一只小羊", motif: "sun", pos: "50% 42%",
-      colors: ["#4a6b3a", "#d7e6b0"], photo: "assets/images/image3.jpg",
-      caption: "凌乱的头发，你抱着一只一个月大的耳朵软软的小羊。"
+      date: "2026.3.30", title: "迷途知返", motif: "sun", pos: "50% 42%",
+      colors: ["#4a6b3a", "#d7e6b0"], photo: "assets/images/image3.png",
+      caption: "还算是有点良心"
     },
     {
-      date: "盐湖", title: "被调亮的一格", motif: "hills", pos: "50% 30%",
-      colors: ["#2c4a3c", "#dbe7d6"], photo: "assets/images/image4.jpg",
-      caption: "盐湖反光得厉害。你站在那儿，像被人间悄悄调亮了一格。"
+      date: "2026.4.4", title: "早睡的代价", motif: "hills", pos: "50% 30%",
+      colors: ["#2c4a3c", "#dbe7d6"], photo: "assets/images/image4.png",
+      caption: "每天晚上必备节目"
     },
     {
-      date: "证件照", title: "微商的刘老师", motif: "moon", pos: "50% 34%",
-      colors: ["#3f6b45", "#e2e8d2"], photo: "assets/images/image5.jpg",
-      caption: "这个姐姐的化妆技术和刘老师谁更胜一筹？"
+      date: "2025.10.28", title: "美女的诱惑", motif: "moon", pos: "50% 34%",
+      colors: ["#3f6b45", "#e2e8d2"], photo: "assets/images/image5.png",
+      caption: "偶尔会希望自己是女同的天才大美女"
     },
     {
-      date: "新相机", title: "第一张", motif: "sprout", pos: "50% 40%",
-      colors: ["#2f583c", "#b9d6a6"], photo: "assets/images/image6.jpg",
-      caption: "新相机到手的那晚，宿舍灯很暗，随便拍都出片是什么意思。"
+      date: "2025.8.25", title: "真不行了。。。", motif: "sprout", pos: "50% 40%",
+      colors: ["#2f583c", "#b9d6a6"], photo: "assets/images/image6.png",
+      caption: "现在看看还能说出来这种话吗"
     },
     {
-      date: "朋友圈 · 一", title: "朋友圈的那句", motif: "star", pos: "50% 26%",
+      date: "everyday", title: "无需多言", motif: "star", pos: "50% 26%",
       colors: ["#1f4a33", "#e4cf9f"], photo: "assets/images/image7.jpg",
-      caption: "那天你发了条朋友圈，配的是《我的完美葬礼》里熙珍妈妈的那句话。",
-      quote: "“一直蜷缩在那里就能忘掉吗？活着活着，自然就会忘记的。”",
-      reply: "蜷缩是与情绪短暂相拥，其实每次都只是需要释放情绪，内心比谁都坚定。眼泪浇灌赤诚的期盼，借敏感触碰世界万般。"
+      caption: "骗你的我要玩智能手机",
     },
     {
-      date: "朋友圈 · 二", title: "朋友圈的那句", motif: "moon", pos: "50% 42%",
-      colors: ["#24503a", "#dfe7d2"], photo: "assets/images/image8.jpg",
-      caption: "那天你发了条朋友圈，配的是《我的完美葬礼》里熙珍妈妈的那句话。",
-      quote: "“一直蜷缩在那里就能忘掉吗？活着活着，自然就会忘记的。”",
-      reply: "去吃饭、去拍照、去见想见的人，把日子过得有一点响动。等你回头看会发现：那些以为过不去的，早被你走成了身后的风景。"
+      date: "2026.4.1", title: "妹妹的幻想", motif: "moon", pos: "50% 42%",
+      colors: ["#24503a", "#dfe7d2"], photo: "assets/images/image8.png",
+      caption: "12难道真的比5大",
     }
   ],
 
