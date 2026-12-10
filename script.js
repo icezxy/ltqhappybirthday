@@ -82,6 +82,12 @@ const CONFIG = {
       note: "没错这里也有这首歌"
     },
     {
+      title: "Call It What You Want",
+      artist: "Taylor Swift",
+      src: "assets/music/Call It What You Want-Taylor Swift.mp3",
+      note: "最喜欢的一首怎么能没有"
+    },
+    {
       title: "生日快乐",
       artist: "周璇",
       src: "assets/music/生日快乐-周璇.mp3",
